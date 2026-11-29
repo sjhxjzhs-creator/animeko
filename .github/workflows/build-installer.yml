@@ -1,0 +1,146 @@
+name: Build Installer
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Prepare local.properties
+        shell: bash
+        run: |
+          rm -f local.properties
+          {
+            echo "kotlin.native.ignoreDisabledTargets=true"
+            echo "jvm.toolchain.version=21"
+            echo "ani.android.abis=x86_64"
+          } >> local.properties
+
+      - name: Get JBR (Windows)
+        shell: cmd
+        env:
+          RUNNER_TOOL_CACHE: ${{ runner.tool_cache }}
+          JBR_URL: 'https://cache-redirector.jetbrains.com/intellij-jbr/jbrsdk_jcef-21.0.11-windows-x64-b1163.116.tar.gz'
+          JBR_CHECKSUM_URL: 'https://cache-redirector.jetbrains.com/intellij-jbr/jbrsdk_jcef-21.0.11-windows-x64-b1163.116.tar.gz.checksum'
+        run: python .github/workflows/download_jbr.py
+
+      - name: Setup JBR 21
+        uses: gmitch215/setup-java@6d2c5e1f82f180ae79f799f0ed6e3e5efb4e664d
+        with:
+          java-version: '21'
+          distribution: 'jdkfile'
+          jdkFile: ${{ steps.step-4.outputs.jbrLocation }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: gradle/actions/setup-gradle@v3
+
+      - name: Set version from git
+        shell: bash
+        run: |
+          ./gradlew updateDevVersionNameFromGit --no-configuration-cache "-Dfile.encoding=UTF-8" "-DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake" "-DBoost_INCLUDE_DIR=C:/vcpkg/installed/x64-windows/include" "-Dorg.gradle.jvmargs=-Xmx4g" "-Dkotlin.daemon.jvm.options=-Xmx4g"
+
+      - name: Package desktop distributable
+        shell: bash
+        run: |
+          ./gradlew createReleaseDistributable "-Dfile.encoding=UTF-8" "-DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake" "-DBoost_INCLUDE_DIR=C:/vcpkg/installed/x64-windows/include" "-Dorg.gradle.jvmargs=-Xmx4g" "-Dkotlin.daemon.jvm.options=-Xmx4g" --stacktrace
+
+      - name: Locate distributable
+        shell: pwsh
+        run: |
+          $app = Get-ChildItem "app/desktop/build/compose/binaries/main/app" -Directory | Select-Object -First 1
+          if (-not $app) { throw "distributable not found" }
+          "APPDIR=$($app.FullName)" | Out-File -Append $env:GITHUB_ENV
+          Write-Output "APPDIR=$($app.FullName)"
+          Get-ChildItem $app.FullName | Select-Object Name
+
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          $names = @("$env:ProgramFiles\NSIS\makensis.exe", "${env:ProgramFiles(x86)}\NSIS\makensis.exe")
+          $exe = $names | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $exe) {
+            choco install nsis -y --no-progress
+            $exe = @("$env:ProgramFiles\NSIS\makensis.exe", "${env:ProgramFiles(x86)}\NSIS\makensis.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $exe) { throw "makensis not found" }
+          "MAKENSIS=$exe" | Out-File -Append $env:GITHUB_ENV
+          & $exe /VERSION
+
+      - name: Build installer with wizard
+        shell: pwsh
+        run: |
+          $ver = (git describe --tags --abbrev=0 2>$null)
+          if (-not $ver) { $ver = "dev" }
+          $ver = $ver.TrimStart("v")
+          $appDir = $env:APPDIR
+          $exe = Get-ChildItem $appDir -Filter *.exe | Select-Object -First 1
+          if (-not $exe) { throw "no exe inside distributable" }
+          $appExe = $exe.Name
+          $out = "Animeko-$ver-windows-x64-Setup.exe"
+          $nsi = @"
+          Unicode true
+          !include "MUI2.nsh"
+          Name "Animeko"
+          OutFile "dist\$out"
+          InstallDir "`$PROGRAMFILES64\Animeko"
+          InstallDirRegKey HKLM "Software\Animeko" "InstallDir"
+          RequestExecutionLevel admin
+          SetCompressor /SOLID lzma
+          !insertmacro MUI_PAGE_WELCOME
+          !insertmacro MUI_PAGE_LICENSE "LICENSE.txt"
+          !insertmacro MUI_PAGE_DIRECTORY
+          !insertmacro MUI_PAGE_INSTFILES
+          !insertmacro MUI_PAGE_FINISH
+          !insertmacro MUI_UNPAGE_CONFIRM
+          !insertmacro MUI_UNPAGE_INSTFILES
+          !insertmacro MUI_LANGUAGE "SimpChinese"
+          !insertmacro MUI_LANGUAGE "English"
+          Section "Install"
+            SetOutPath "`$INSTDIR"
+            File /r "$appDir\*.*"
+            WriteRegStr HKLM "Software\Animeko" "InstallDir" "`$INSTDIR"
+            WriteUninstaller "`$INSTDIR\uninstall.exe"
+            CreateShortcut "`$DESKTOP\Animeko.lnk" "`$INSTDIR\$appExe"
+            CreateDirectory "`$SMPROGRAMS\Animeko"
+            CreateShortcut "`$SMPROGRAMS\Animeko\Animeko.lnk" "`$INSTDIR\$appExe"
+            CreateShortcut "`$SMPROGRAMS\Animeko\Uninstall.lnk" "`$INSTDIR\uninstall.exe"
+            WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "DisplayName" "Animeko"
+            WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "DisplayVersion" "$ver"
+            WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "Publisher" "OpenAni"
+            WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "DisplayIcon" "`$INSTDIR\$appExe"
+            WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "UninstallString" "`$INSTDIR\uninstall.exe"
+            WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "NoModify" 1
+            WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "NoRepair" 1
+          SectionEnd
+          Section "Uninstall"
+            Delete "`$DESKTOP\Animeko.lnk"
+            Delete "`$SMPROGRAMS\Animeko\Animeko.lnk"
+            Delete "`$SMPROGRAMS\Animeko\Uninstall.lnk"
+            RMDir "`$SMPROGRAMS\Animeko"
+            RMDir /r "`$INSTDIR"
+            DeleteRegKey HKLM "Software\Animeko"
+            DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko"
+          SectionEnd
+          "@
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $nsi | Set-Content -Encoding UTF8 installer.nsi
+          & $env:MAKENSIS installer.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
+          Get-ChildItem dist | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: animeko-setup
+          path: dist/*Setup.exe
+          compression-level: 0
+          retention-days: 7
