@@ -98,7 +98,7 @@ jobs:
           Unicode true
           !include "MUI2.nsh"
           Name "Animeko"
-          OutFile "out\__OUT__"
+          OutFile "dist/__OUT__"
           InstallDir "$PROGRAMFILES64\Animeko"
           InstallDirRegKey HKLM "Software\Animeko" "InstallDir"
           RequestExecutionLevel admin
