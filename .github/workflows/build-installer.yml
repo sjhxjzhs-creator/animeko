@@ -88,58 +88,60 @@ jobs:
           if (-not $ver) { $ver = "dev" }
           $ver = $ver.TrimStart("v")
           $out = "Animeko-$ver-windows-x64-Setup.exe"
-          $appDir = $env:APPDIR
+          $appDir = ($env:APPDIR -replace '\\','/')
           $appExe = $env:APPEXE
-          $lic = Join-Path $appDir "LICENSE.txt"
+          $lic = Join-Path $env:APPDIR "LICENSE.txt"
           if (-not (Test-Path $lic)) { $lic = "LICENSE.txt" }
-          $nsi = @(
-            'Unicode true',
-            '!include "MUI2.nsh"',
-            'Name "Animeko"',
-            ('OutFile "dist\' + $out + '"'),
-            'InstallDir "$PROGRAMFILES64\Animeko"',
-            'InstallDirRegKey HKLM "Software\Animeko" "InstallDir"',
-            'RequestExecutionLevel admin',
-            'SetCompressor /SOLID lzma',
-            '!insertmacro MUI_PAGE_WELCOME',
-            '!insertmacro MUI_PAGE_LICENSE "' + $lic + '"',
-            '!insertmacro MUI_PAGE_DIRECTORY',
-            '!insertmacro MUI_PAGE_INSTFILES',
-            '!insertmacro MUI_PAGE_FINISH',
-            '!insertmacro MUI_UNPAGE_CONFIRM',
-            '!insertmacro MUI_UNPAGE_INSTFILES',
-            '!insertmacro MUI_LANGUAGE "SimpChinese"',
-            '!insertmacro MUI_LANGUAGE "English"',
-            'Section "Install"',
-            '  SetOutPath "$INSTDIR"',
-            ('  File /r "' + $appDir + '\*.*"'),
-            '  WriteRegStr HKLM "Software\Animeko" "InstallDir" "$INSTDIR"',
-            '  WriteUninstaller "$INSTDIR\uninstall.exe"',
-            ('  CreateShortcut "$DESKTOP\Animeko.lnk" "$INSTDIR\' + $appExe + '"'),
-            '  CreateDirectory "$SMPROGRAMS\Animeko"',
-            ('  CreateShortcut "$SMPROGRAMS\Animeko\Animeko.lnk" "$INSTDIR\' + $appExe + '"'),
-            '  CreateShortcut "$SMPROGRAMS\Animeko\卸载 Animeko.lnk" "$INSTDIR\uninstall.exe"',
-            '  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "DisplayName" "Animeko"',
-            ('  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "DisplayVersion" "' + $ver + '"'),
-            '  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "Publisher" "OpenAni"',
-            ('  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "DisplayIcon" "$INSTDIR\' + $appExe + '"'),
-            '  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "UninstallString" "$INSTDIR\uninstall.exe"',
-            '  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "NoModify" 1',
-            '  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "NoRepair" 1',
-            'SectionEnd',
-            'Section "Uninstall"',
-            '  Delete "$DESKTOP\Animeko.lnk"',
-            '  Delete "$SMPROGRAMS\Animeko\Animeko.lnk"',
-            '  Delete "$SMPROGRAMS\Animeko\卸载 Animeko.lnk"',
-            '  RMDir "$SMPROGRAMS\Animeko"',
-            '  RMDir /r "$INSTDIR"',
-            '  DeleteRegKey HKLM "Software\Animeko"',
-            '  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko"',
-            'SectionEnd'
-          ) -join "`r`n"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          $nsi | Set-Content -Encoding UTF8 installer.nsi
-          & $env:MAKENSIS installer.nsi
+          Copy-Item $lic "LICENSE.txt" -Force
+          @'
+          Unicode true
+          !include "MUI2.nsh"
+          Name "Animeko"
+          OutFile "out\__OUT__"
+          InstallDir "$PROGRAMFILES64\Animeko"
+          InstallDirRegKey HKLM "Software\Animeko" "InstallDir"
+          RequestExecutionLevel admin
+          SetCompressor /SOLID lzma
+          !insertmacro MUI_PAGE_WELCOME
+          !insertmacro MUI_PAGE_LICENSE "LICENSE.txt"
+          !insertmacro MUI_PAGE_DIRECTORY
+          !insertmacro MUI_PAGE_INSTFILES
+          !insertmacro MUI_PAGE_FINISH
+          !insertmacro MUI_UNPAGE_CONFIRM
+          !insertmacro MUI_UNPAGE_INSTFILES
+          !insertmacro MUI_LANGUAGE "English"
+          !insertmacro MUI_LANGUAGE "SimpChinese"
+          Section "Install"
+            SetOutPath "$INSTDIR"
+            File /r "__APPDIR__/*.*"
+            WriteRegStr HKLM "Software\Animeko" "InstallDir" "$INSTDIR"
+            WriteUninstaller "$INSTDIR\uninstall.exe"
+            CreateShortcut "$DESKTOP\Animeko.lnk" "$INSTDIR\__APPEXE__"
+            CreateDirectory "$SMPROGRAMS\Animeko"
+            CreateShortcut "$SMPROGRAMS\Animeko\Animeko.lnk" "$INSTDIR\__APPEXE__"
+            CreateShortcut "$SMPROGRAMS\Animeko\Uninstall Animeko.lnk" "$INSTDIR\uninstall.exe"
+            WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "DisplayName" "Animeko"
+            WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "DisplayVersion" "__VER__"
+            WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "Publisher" "OpenAni"
+            WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "DisplayIcon" "$INSTDIR\__APPEXE__"
+            WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "UninstallString" "$INSTDIR\uninstall.exe"
+            WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "NoModify" 1
+            WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko" "NoRepair" 1
+          SectionEnd
+          Section "Uninstall"
+            Delete "$DESKTOP\Animeko.lnk"
+            Delete "$SMPROGRAMS\Animeko\Animeko.lnk"
+            Delete "$SMPROGRAMS\Animeko\Uninstall Animeko.lnk"
+            RMDir "$SMPROGRAMS\Animeko"
+            RMDir /r "$INSTDIR"
+            DeleteRegKey HKLM "Software\Animeko"
+            DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeko"
+          SectionEnd
+          '@ | Set-Content -Encoding UTF8 installer.nsi
+          (Get-Content installer.nsi -Raw).Replace('__OUT__', $out).Replace('__APPDIR__', $appDir).Replace('__APPEXE__', $appExe).Replace('__VER__', $ver) | Set-Content -Encoding UTF8 installer.nsi
+          Get-Content installer.nsi -TotalCount 12
+          & $env:MAKENSIS -INPUTCHARSET UTF8 installer.nsi
           if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
           Get-ChildItem dist | Select-Object Name, @{n='MB';e={[math]::Round($_.Length/1MB,1)}}
 
