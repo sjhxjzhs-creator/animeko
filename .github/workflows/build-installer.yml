@@ -91,9 +91,9 @@ jobs:
           $appDir = ($env:APPDIR -replace '\\','/')
           $appExe = $env:APPEXE
           $lic = Join-Path $env:APPDIR "LICENSE.txt"
-          if (-not (Test-Path $lic)) { $lic = "LICENSE.txt" }
+          if (-not (Test-Path $lic)) { $lic = Join-Path $PWD "LICENSE.txt" }
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item $lic "LICENSE.txt" -Force
+          if ((Resolve-Path $lic).Path -ne (Resolve-Path "LICENSE.txt").Path) { Copy-Item $lic "LICENSE.txt" -Force }
           @'
           Unicode true
           !include "MUI2.nsh"
