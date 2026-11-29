@@ -26,6 +26,7 @@ jobs:
           } >> local.properties
 
       - name: Get JBR (Windows)
+        id: step-4
         shell: cmd
         env:
           RUNNER_TOOL_CACHE: ${{ runner.tool_cache }}
