@@ -114,7 +114,7 @@ jobs:
           !insertmacro MUI_LANGUAGE "SimpChinese"
           Section "Install"
             SetOutPath "$INSTDIR"
-            File /r "__APPDIR__"
+            File /r "__APPDIR__\*"
             WriteRegStr HKLM "Software\Animeko" "InstallDir" "$INSTDIR"
             WriteUninstaller "$INSTDIR\uninstall.exe"
             CreateShortcut "$DESKTOP\Animeko.lnk" "$INSTDIR\__APPEXE__"
